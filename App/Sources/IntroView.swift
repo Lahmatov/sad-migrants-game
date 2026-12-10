@@ -28,6 +28,16 @@ struct IntroView: View {
                 .ignoresSafeArea()
                 .opacity(reduceMotion ? 0.4 : 1)
 
+            // Тап по пустому месту торопит текст. Отдельным слоем под кнопками, а не жестом
+            // на всём экране: иначе «Пропустить» для VoiceOver и тестов растягивалась
+            // на весь экран, и нажатие в её середину попадало мимо кнопки.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if isDone { finish() } else { hurry = true }
+                }
+                .accessibilityHidden(true)
+
             VStack(alignment: .leading, spacing: 10) {
                 Spacer()
                 ForEach(Array(visibleLines.enumerated()), id: \.offset) { _, line in
@@ -44,6 +54,7 @@ struct IntroView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 28)
             .opacity(stanzaOpacity)
+            .allowsHitTesting(false)
 
             VStack {
                 HStack {
@@ -69,10 +80,6 @@ struct IntroView: View {
                     .transition(.opacity)
                 }
             }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if isDone { finish() } else { hurry = true }
         }
         .task { await play() }
     }
