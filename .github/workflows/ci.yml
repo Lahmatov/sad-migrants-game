@@ -104,6 +104,10 @@ jobs:
           grep -E "error:|Test Case .* (passed|failed)|: error|XCTAssert|\*\* TEST|Executed [0-9]+ test" ui.log \
             | sed "s|$GITHUB_WORKSPACE/||" | tail -80
           exit $STATUS
+      - name: Что было на экране
+        if: failure()
+        run: |
+          sed -n '/SCREEN-DUMP-BEGIN/,/SCREEN-DUMP-END/p' ui.log | cut -c1-220 | head -400 || true
       - name: Отчёт при падении
         if: failure()
         uses: actions/upload-artifact@v4
