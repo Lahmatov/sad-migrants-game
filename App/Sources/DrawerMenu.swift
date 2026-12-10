@@ -257,9 +257,7 @@ func header(_ title: String, dismiss: @escaping () -> Void) -> some View {
             .minimumScaleFactor(0.5)
             .lineLimit(1)
         Spacer()
-        Button(L(.done), action: dismiss)
-            .font(Theme.button)
-            .foregroundStyle(Theme.accent)
+        TextButton(title: L(.done), action: dismiss)
     }
 }
 

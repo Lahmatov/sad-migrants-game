@@ -59,11 +59,7 @@ struct IntroView: View {
             VStack {
                 HStack {
                     Spacer()
-                    Button(L(.skip), action: finish)
-                        .font(Theme.caption)
-                        .foregroundStyle(Theme.dim)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .padding(.horizontal, 8)
+                    TextButton(title: L(.skip), font: Theme.caption, color: Theme.dim, action: finish)
                         .accessibilityIdentifier("intro.skip")
                 }
                 Spacer()

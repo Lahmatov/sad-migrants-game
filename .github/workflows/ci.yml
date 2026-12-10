@@ -107,6 +107,7 @@ jobs:
       - name: Что было на экране
         if: failure()
         run: |
+          grep "SKIP-BUTTON" ui.log || true
           sed -n '/SCREEN-DUMP-BEGIN/,/SCREEN-DUMP-END/p' ui.log | cut -c1-220 | head -400 || true
       - name: Отчёт при падении
         if: failure()

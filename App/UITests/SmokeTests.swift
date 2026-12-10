@@ -27,7 +27,10 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(newGame.waitForExistence(timeout: 20), "Титульный экран не появился")
         newGame.tap()
         let skip = app.buttons["intro.skip"]
-        if skip.waitForExistence(timeout: 5) { skip.tap() }
+        if skip.waitForExistence(timeout: 5) {
+            print("SKIP-BUTTON hittable=\(skip.isHittable) frame=\(skip.frame)")
+            skip.tap()
+        }
     }
 
     /// Первая доступная кнопка выбора на карточке.

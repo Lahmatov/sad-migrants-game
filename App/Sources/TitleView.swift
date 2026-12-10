@@ -123,10 +123,8 @@ struct EndingView: View {
                     .pixelFrame(color: Theme.accent, fill: Theme.accent)
             }
             .buttonStyle(.plain)
-            Button(L(.toMenu)) { session.backToTitle() }
+            TextButton(title: L(.toMenu), color: Theme.dim) { session.backToTitle() }
                 .accessibilityIdentifier("ending.toMenu")
-                .font(Theme.button)
-                .foregroundStyle(Theme.dim)
         }
         .padding(24)
     }

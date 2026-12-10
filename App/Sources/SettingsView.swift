@@ -15,10 +15,7 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.accent)
                         .minimumScaleFactor(0.5)
                     Spacer()
-                    Button(L(.done)) { dismiss() }
-                        .font(Theme.button)
-                        .foregroundStyle(Theme.accent)
-                        .frame(minWidth: 44, minHeight: 44)
+                    TextButton(title: L(.done)) { dismiss() }
                         .accessibilityIdentifier("settings.done")
                 }
 
