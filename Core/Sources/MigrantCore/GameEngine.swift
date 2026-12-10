@@ -42,7 +42,7 @@ public struct GameEngine: Sendable {
     /// сохранённой карточки больше нет, тянет новую, а не ломает партию.
     public init(content: GameContent, restoring state: GameState) {
         self.content = content
-        self.state = state
+        self.state = state.sanitized(for: content)
         if state.endingId == nil, state.currentCardId.flatMap(content.card) == nil {
             self.state.currentCardId = drawNext(preferred: [], after: nil)
         }
@@ -64,6 +64,13 @@ public struct GameEngine: Sendable {
         state.endingId != nil
     }
 
+    /// Партия не закончена, но показать нечего: акта из сохранения больше нет
+    /// или файл испорчен. Экран в таком случае предлагает начать заново,
+    /// а не показывает пустоту.
+    public var isStuck: Bool {
+        state.endingId == nil && currentCard == nil
+    }
+
     /// Индексы вариантов текущей карточки, которые сейчас можно нажать.
     public var availableChoices: [Int] {
         guard let card = currentCard else { return [] }
@@ -80,15 +87,20 @@ public struct GameEngine: Sendable {
         let effects = choice.effects ?? Effects()
 
         state.seen.insert(card.id)
-        state.turn += 1
+        state.turn = Self.capped(state.turn, plus: 1, limit: GameState.Limits.days)
         let applied = effects.stats.map { state.stats.apply($0) } ?? StatNumbers()
         for flag in effects.setFlags ?? [] { state.flags.insert(flag) }
         for flag in effects.clearFlags ?? [] { state.flags.remove(flag) }
-        for (name, amount) in effects.add ?? [:] { state.counters[name, default: 0] += amount }
+        for (name, amount) in effects.add ?? [:] {
+            let sum = Self.capped(state.counter(name), plus: amount, limit: GameState.Limits.counter)
+            state.counters[name] = Swift.max(sum, -GameState.Limits.counter)
+        }
         // Дни считаются по акту, в котором карточка сыграна, а не в который ведёт.
-        state.day += Swift.max(effects.days ?? currentAct?.daysPerCard ?? 1, 0)
+        state.day = Self.capped(state.day, plus: Swift.max(effects.days ?? currentAct?.daysPerCard ?? 1, 0),
+                                limit: GameState.Limits.days)
         for entry in effects.schedule ?? [] {
-            state.scheduled.append(ScheduledCard(cardId: entry.card, dueDay: state.day + entry.inDays))
+            let due = Self.capped(state.day, plus: Swift.max(entry.inDays, 0), limit: GameState.Limits.days)
+            state.scheduled.append(ScheduledCard(cardId: entry.card, dueDay: due))
         }
         if let act = effects.act, act != state.act {
             state.act = act
@@ -102,6 +114,14 @@ public struct GameEngine: Sendable {
         }
         state.currentCardId = drawNext(preferred: effects.next ?? [], after: card.id)
         return Outcome(result: choice.result, applied: applied, ending: nil)
+    }
+
+    /// Сложение без переполнения: числа из сценария и сохранения не должны
+    /// уметь уронить игру.
+    static func capped(_ value: Int, plus amount: Int, limit: Int) -> Int {
+        let (sum, overflow) = value.addingReportingOverflow(amount)
+        if overflow { return amount > 0 ? limit : -limit }
+        return Swift.min(sum, limit)
     }
 
     /// Обнулившаяся шкала важнее сюжетной концовки: нельзя «счастливо

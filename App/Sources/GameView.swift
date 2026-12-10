@@ -8,60 +8,28 @@ struct GameView: View {
     @State private var showSettings = false
 
     var body: some View {
-        if let engine = session.engine, let card = shownCard(engine) {
+        if let engine = session.engine, let card = session.shownCard {
             VStack(spacing: 12) {
                 StatsBar(stats: engine.state.stats)
-                HStack {
-                    Button {
-                        session.menuOpen = true
-                    } label: {
-                        Image(systemName: "line.3.horizontal")
-                            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(L(.menu))
-                    Text(engine.currentAct?.title ?? "")
-                    Spacer()
-                    Text(L(.day, engine.state.day))
-                    // Настройки прямо из партии: музыку и тему меняют посреди игры, а не только в меню.
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(L(.settings))
-                }
-                .font(Theme.caption)
-                .foregroundStyle(Theme.dim)
+                GameHeader(act: engine.currentAct?.title ?? "", day: engine.state.day,
+                           openMenu: { session.menuOpen = true },
+                           openSettings: { showSettings = true })
+                SceneImage(name: card.scene, act: engine.state.act, art: session.artName(for: card))
 
-                SceneImage(name: card.scene, act: engine.state.act, art: artName(card))
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let speaker = card.speaker {
-                            Text(speaker)
-                                .font(Theme.caption)
-                                .foregroundStyle(Theme.accent)
+                // Обычно текст сверху, кнопки прижаты к низу — под большой палец.
+                // Не помещается (длинная карточка, крупный шрифт) — листается всё вместе,
+                // иначе кнопки выдавили бы текст с экрана.
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 12) {
+                        CardText(card: card)
+                        Spacer(minLength: 0)
+                        actions(card: card, engine: engine)
+                    }
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            CardText(card: card)
+                            actions(card: card, engine: engine)
                         }
-                        Text(card.text)
-                            .font(Theme.body)
-                            .foregroundStyle(Theme.text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-
-                if case .outcome(_, let outcome, _) = session.phase {
-                    OutcomePanel(outcome: outcome, keepsakes: session.freshKeepsakes) {
-                        tapCount += 1
-                        session.dismissOutcome()
-                    }
-                } else {
-                    ChoiceList(card: card, available: engine.availableChoices) { index in
-                        tapCount += 1
-                        SoundPlayer.shared.click()
-                        session.choose(index)
                     }
                 }
             }
@@ -75,19 +43,75 @@ struct GameView: View {
         }
     }
 
-    /// Пока показан итог — остаётся карточка, на которой сделан выбор.
-    private func shownCard(_ engine: GameEngine) -> Card? {
-        if case .outcome(let card, _, _) = session.phase { return card }
-        return engine.currentCard
-    }
-
-    /// Картинка выбора, пока виден его итог; иначе — картинка карточки.
-    private func artName(_ card: Card) -> String {
-        if case .outcome(_, _, let choice) = session.phase {
-            let name = ArtLibrary.choiceName(card: card.id, choice: choice)
-            if ArtLibrary.has(name) { return name }
+    @ViewBuilder
+    private func actions(card: Card, engine: GameEngine) -> some View {
+        if case .outcome(_, let outcome, _) = session.phase {
+            OutcomePanel(outcome: outcome, keepsakes: session.freshKeepsakes) {
+                tapCount += 1
+                session.dismissOutcome()
+            }
+        } else {
+            ChoiceList(card: card, available: engine.availableChoices) { index in
+                tapCount += 1
+                session.tap(choice: index)
+            }
         }
-        return card.id
+    }
+}
+
+/// Строка над сценой: меню, акт, день, настройки.
+struct GameHeader: View {
+    let act: String
+    let day: Int
+    let openMenu: () -> Void
+    let openSettings: () -> Void
+
+    var body: some View {
+        HStack {
+            Button(action: openMenu) {
+                Image(systemName: "line.3.horizontal")
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(L(.menu))
+            .accessibilityIdentifier("game.menu")
+            Text(act)
+            Spacer()
+            Text(L(.day, day))
+            // Настройки прямо из партии: музыку и тему меняют посреди игры, а не только в меню.
+            Button(action: openSettings) {
+                Image(systemName: "gearshape")
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(L(.settings))
+            .accessibilityIdentifier("game.settings")
+        }
+        .font(Theme.caption)
+        .foregroundStyle(Theme.dim)
+    }
+}
+
+/// Кто говорит и что говорит.
+struct CardText: View {
+    let card: Card
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let speaker = card.speaker {
+                Text(speaker)
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.accent)
+            }
+            Text(card.text)
+                .font(Theme.body)
+                .foregroundStyle(Theme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Иначе ViewThatFits счёл бы обрезанный текст «поместившимся».
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("game.cardText")
     }
 }
 
@@ -204,6 +228,7 @@ struct ChoiceList: View {
                         .pixelFrame(color: Theme.accent)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("game.choice.\(index)")
             }
         }
     }
@@ -221,6 +246,7 @@ struct OutcomePanel: View {
                     .font(Theme.body)
                     .foregroundStyle(Theme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(keepsakes) { keepsake in
                 // Нашлась памятная вещь — тихо отмечаем, она уже в альбоме.
@@ -239,6 +265,7 @@ struct OutcomePanel: View {
                     .pixelFrame(color: Theme.accent, fill: Theme.accent)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("game.next")
         }
         .padding(12)
         .pixelFrame(color: Theme.azulejo)

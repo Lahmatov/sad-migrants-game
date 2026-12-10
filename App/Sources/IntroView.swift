@@ -53,6 +53,7 @@ struct IntroView: View {
                         .foregroundStyle(Theme.dim)
                         .frame(minWidth: 44, minHeight: 44)
                         .padding(.horizontal, 8)
+                        .accessibilityIdentifier("intro.skip")
                 }
                 Spacer()
                 if isDone {

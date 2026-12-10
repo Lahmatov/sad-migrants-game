@@ -28,9 +28,12 @@ final class GameSession {
     private var freshEnding = false
 
     private var content: GameContent?
-    private let saveURL: URL
-    private let galleryURL: URL
-    private let albumURL: URL
+    private let store: SaveStore
+    private enum File {
+        static let save = "save.json"
+        static let gallery = "endings.json"
+        static let album = "album.json"
+    }
     /// Вещи, воспоминания и самая дальняя точка пути — за все партии.
     private(set) var album = Album()
     /// Вещи, открытые последним выбором, — для строки «В альбом: …» под итогом.
@@ -39,28 +42,21 @@ final class GameSession {
     /// `folder` — где лежат сохранения. Превью передают временную папку,
     /// чтобы не трогать настоящую партию.
     init(language: AppLanguage = .ru, folder: URL = .applicationSupportDirectory) {
-        saveURL = folder.appending(path: "save.json")
-        galleryURL = folder.appending(path: "endings.json")
-        albumURL = folder.appending(path: "album.json")
+        store = SaveStore(folder: folder)
         do {
             content = try ContentLoader.bundled(language: language)
         } catch {
             content = nil
             loadError = String(describing: error)
         }
-        if let content,
-           let data = try? Data(contentsOf: saveURL),
-           let state = try? JSONDecoder().decode(GameState.self, from: data) {
-            engine = GameEngine(content: content, restoring: state)
+        // Файлы с диска — чужой ввод: непонятное читается как «ничего нет».
+        if let content, let state = store.load(GameState.self, from: File.save) {
+            let restored = GameEngine(content: content, restoring: state)
+            // Партию, которую нечем продолжить, не показываем пустым экраном.
+            engine = restored.isStuck ? nil : restored
         }
-        if let data = try? Data(contentsOf: galleryURL),
-           let saved = try? JSONDecoder().decode(EndingGallery.self, from: data) {
-            gallery = saved
-        }
-        if let data = try? Data(contentsOf: albumURL),
-           let saved = try? JSONDecoder().decode(Album.self, from: data) {
-            album = saved
-        }
+        gallery = store.load(EndingGallery.self, from: File.gallery) ?? EndingGallery()
+        album = store.load(Album.self, from: File.album) ?? Album()
     }
 
     var canContinue: Bool {
@@ -103,16 +99,49 @@ final class GameSession {
         self.engine = engine
         save()
         freshKeepsakes = album.record(card: card.id, flags: engine.state.flags, act: engine.state.act)
-        write(album, to: albumURL)
+        store.save(album, to: File.album)
         if let ending = outcome.ending {
             freshEnding = gallery.record(ending.id)
-            saveGallery()
+            store.save(gallery, to: File.gallery)
         }
         if outcome.result == nil, outcome.applied.isEmpty, outcome.ending == nil, freshKeepsakes.isEmpty {
-            phase = .card
+            advance()
         } else {
             phase = .outcome(card, outcome, choice: index)
         }
+    }
+
+    /// К следующей карточке — или в меню, если сценарий зашёл в тупик:
+    /// пустой экран без кнопок хуже, чем честное «начни заново».
+    private func advance() {
+        if engine?.isStuck == true {
+            engine = nil
+            store.remove(File.save)
+            phase = .title
+        } else {
+            phase = .card
+        }
+    }
+
+    /// Карточка на экране: пока показан итог — та, на которой сделан выбор.
+    var shownCard: Card? {
+        if case .outcome(let card, _, _) = phase { return card }
+        return engine?.currentCard
+    }
+
+    /// Имя картинки: у выбора своя, пока виден его итог; иначе — картинка карточки.
+    func artName(for card: Card) -> String {
+        if case .outcome(_, _, let choice) = phase {
+            let name = ArtLibrary.choiceName(card: card.id, choice: choice)
+            if ArtLibrary.has(name) { return name }
+        }
+        return card.id
+    }
+
+    /// Нажатие на вариант: щелчок и сам выбор.
+    func tap(choice index: Int) {
+        SoundPlayer.shared.click()
+        choose(index)
     }
 
     func dismissOutcome() {
@@ -120,7 +149,7 @@ final class GameSession {
             phase = .ending(ending, isNew: freshEnding)
             freshEnding = false
         } else {
-            phase = .card
+            advance()
         }
     }
 
@@ -155,9 +184,9 @@ final class GameSession {
         engine = nil
         gallery = EndingGallery()
         album = Album()
-        try? FileManager.default.removeItem(at: saveURL)
-        try? FileManager.default.removeItem(at: galleryURL)
-        try? FileManager.default.removeItem(at: albumURL)
+        store.remove(File.save)
+        store.remove(File.gallery)
+        store.remove(File.album)
         phase = .title
     }
 
@@ -173,21 +202,8 @@ final class GameSession {
 
     private func save() {
         guard let engine else { return }
-        write(engine.state, to: saveURL)
-    }
-
-    private func saveGallery() {
-        write(gallery, to: galleryURL)
-    }
-
-    private func write<T: Encodable>(_ value: T, to url: URL) {
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try JSONEncoder().encode(value).write(to: url, options: .atomic)
-        } catch {
-            // Не сохранилось — игра продолжается, потеряется только прогресс
-            // при закрытии. Показывать ошибку посреди сцены хуже.
-        }
+        // Не сохранилось — игра продолжается, потеряется только прогресс
+        // при закрытии. Показывать ошибку посреди сцены хуже.
+        store.save(engine.state, to: File.save)
     }
 }

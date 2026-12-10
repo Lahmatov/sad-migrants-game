@@ -73,3 +73,40 @@ jobs:
         if: failure()
         run: |
           grep -E "error:" app.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -150 || true
+
+  # Сборка без ошибок не значит, что экран не пустой: здесь игру запускают и играют.
+  ui:
+    name: Запуск в симуляторе (UI-тесты)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - name: XcodeGen
+        run: |
+          brew install xcodegen || true
+          xcodegen generate
+      - name: Симулятор
+        run: |
+          # Имена айфонов меняются с каждым Xcode — берём первый доступный по идентификатору.
+          UDID=$(xcrun simctl list devices available | grep -E "^ +iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl list devices available | grep "$UDID"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: UI-тесты
+        run: |
+          set +e
+          xcodebuild test \
+            -project MigrantSad.xcodeproj \
+            -scheme MigrantSad \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -configuration Debug \
+            -resultBundlePath ui.xcresult \
+            > ui.log 2>&1
+          STATUS=$?
+          grep -E "error:|Test Case .* (passed|failed)|: error|XCTAssert|\*\* TEST|Executed [0-9]+ test" ui.log \
+            | sed "s|$GITHUB_WORKSPACE/||" | tail -80
+          exit $STATUS
+      - name: Отчёт при падении
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-xcresult
+          path: ui.xcresult

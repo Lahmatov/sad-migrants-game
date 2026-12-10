@@ -18,6 +18,8 @@ struct SettingsView: View {
                     Button(L(.done)) { dismiss() }
                         .font(Theme.button)
                         .foregroundStyle(Theme.accent)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityIdentifier("settings.done")
                 }
 
                 section(L(.theme)) {

@@ -14,8 +14,20 @@ struct MigrantApp: App {
     }
 }
 
+/// Параметры запуска. UI-тесты играют во временной папке: настоящая партия
+/// на устройстве остаётся нетронутой, а каждый прогон начинается с чистого листа.
+/// Меняются только данные — ни одна проверка от этого флага не зависит.
+enum Launch {
+    static let isUITesting = ProcessInfo.processInfo.arguments.contains("-uiTesting")
+
+    static let saveFolder: URL = isUITesting
+        ? URL.temporaryDirectory.appending(path: "ui-tests-\(UUID().uuidString)")
+        : .applicationSupportDirectory
+}
+
 struct RootView: View {
-    @State private var session = GameSession(language: AppSettings.shared.value.language)
+    @State private var session = GameSession(language: AppSettings.shared.value.language,
+                                             folder: Launch.saveFolder)
     /// Сдвиг пальцем, пока меню тянут: плюс — открывают, минус — закрывают.
     @State private var drag: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase

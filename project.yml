@@ -41,6 +41,9 @@ targets:
     dependencies:
       - package: MigrantCore
         product: MigrantCore
+    scheme:
+      testTargets:
+        - MigrantSadUITests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lahmatov.migrantsad
@@ -54,4 +57,18 @@ targets:
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+
+  # Настоящий запуск в симуляторе: титул, вступление, двадцать ходов, меню.
+  MigrantSadUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: App/UITests
+    dependencies:
+      - target: MigrantSad
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lahmatov.migrantsad.uitests
+        GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1"

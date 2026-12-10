@@ -4,6 +4,7 @@ import SwiftUI
 struct TitleView: View {
     let session: GameSession
     @State private var showSettings = false
+    @State private var confirmNewGame = false
 
     var body: some View {
         VStack(spacing: 20) {
@@ -31,17 +32,33 @@ struct TitleView: View {
             }
             VStack(spacing: 10) {
                 if session.canContinue {
-                    menuButton(L(.continueGame), filled: true) { session.continueGame() }
+                    menuButton(L(.continueGame), id: "title.continue", filled: true) { session.continueGame() }
                 }
-                menuButton(L(.newGame), filled: !session.canContinue) { session.newGame() }
-                menuButton(L(.settings), filled: false) { showSettings = true }
+                menuButton(L(.newGame), id: "title.newGame", filled: !session.canContinue, action: startNewGame)
+                menuButton(L(.settings), id: "title.settings", filled: false) { showSettings = true }
             }
         }
         .padding(24)
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .confirmationDialog(L(.newGameConfirm), isPresented: $confirmNewGame, titleVisibility: .visible) {
+            Button(L(.newGameConfirm), role: .destructive) { session.newGame() }
+            Button(L(.cancel), role: .cancel) {}
+        } message: {
+            Text(L(.newGameWarning))
+        }
     }
 
-    private func menuButton(_ title: String, filled: Bool, action: @escaping () -> Void) -> some View {
+    /// Час игры одним нажатием не стираем: при начатой партии — сначала вопрос.
+    private func startNewGame() {
+        if session.canContinue {
+            confirmNewGame = true
+        } else {
+            session.newGame()
+        }
+    }
+
+    private func menuButton(_ title: String, id: String, filled: Bool,
+                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(Theme.button)
@@ -50,6 +67,7 @@ struct TitleView: View {
                 .pixelFrame(color: Theme.accent, fill: filled ? Theme.accent : Theme.panel)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 }
 
@@ -106,6 +124,7 @@ struct EndingView: View {
             }
             .buttonStyle(.plain)
             Button(L(.toMenu)) { session.backToTitle() }
+                .accessibilityIdentifier("ending.toMenu")
                 .font(Theme.button)
                 .foregroundStyle(Theme.dim)
         }

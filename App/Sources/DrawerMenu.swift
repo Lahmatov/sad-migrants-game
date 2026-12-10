@@ -41,6 +41,7 @@ struct DrawerMenu: View {
                 item(L(.memories), icon: "photo.on.rectangle", detail: memoriesDetail) { sheet = .memories }
                 item(L(.endings), icon: "book.closed", detail: endingsDetail) { sheet = .endings }
                 item(L(.settings), icon: "gearshape") { sheet = .settings }
+                    .accessibilityIdentifier("drawer.settings")
 
                 divider
                 if let telegram = Links.telegram {
