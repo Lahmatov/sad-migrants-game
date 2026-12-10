@@ -15,6 +15,13 @@ final class SmokeTests: XCTestCase {
         app.launch()
     }
 
+    override func tearDown() {
+        // Упало — в журнал идёт то, что было на экране: без Mac иначе не узнать, что именно.
+        if (testRun?.failureCount ?? 0) > 0 {
+            print("SCREEN-DUMP-BEGIN\n\(app.debugDescription)\nSCREEN-DUMP-END")
+        }
+    }
+
     private func startGame() {
         let newGame = app.buttons["title.newGame"]
         XCTAssertTrue(newGame.waitForExistence(timeout: 20), "Титульный экран не появился")
